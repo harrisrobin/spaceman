@@ -43,13 +43,18 @@ if [ -z "$unsigned" ]; then
       | head -1)
   fi
   if [ -z "$identity" ]; then
-    echo "No Developer ID Application identity found; set SPACEMAN_CODESIGN_IDENTITY." >&2
+    identity=$(security find-identity -v -p codesigning \
+      | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' \
+      | head -1)
+  fi
+  if [ -z "$identity" ]; then
+    echo "No Developer ID Application or Apple Development identity found; set SPACEMAN_CODESIGN_IDENTITY." >&2
     exit 1
   fi
   case "$identity" in
-    "Developer ID Application:"*) ;;
+    "Developer ID Application:"*|"Apple Development:"*) ;;
     *)
-      echo "SPACEMAN_CODESIGN_IDENTITY must be a Developer ID Application identity, not '$identity'." >&2
+      echo "SPACEMAN_CODESIGN_IDENTITY must be a Developer ID Application or Apple Development identity, not '$identity'." >&2
       exit 1
       ;;
   esac
