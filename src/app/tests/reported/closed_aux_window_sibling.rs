@@ -10,7 +10,10 @@ use super::super::*;
 
 /// One worker cycle the way the runtime runs it, focus history reconciled after.
 fn retile(rt: &mut WorkspaceRuntime<FakeBackend>, cancelled: &AtomicBool) {
-    match rt.execute(WorkerCommand::Action(WorkerAction::Retile, outputs()), cancelled) {
+    match rt.execute(
+        WorkerCommand::Action(WorkerAction::Retile, outputs()),
+        cancelled,
+    ) {
         Some(WorkerResult::Status { result: Ok(_), .. }) => {}
         _ => panic!("expected a successful retile"),
     }

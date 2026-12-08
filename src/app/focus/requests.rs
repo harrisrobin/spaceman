@@ -216,7 +216,10 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
     /// if it does, else the history's newest window.
     fn previous_shown_focus(&self) -> Option<(crate::PhysicalWindowId, WorkspaceId)> {
         if let Some((window, workspace)) = self.focus.shown_focus() {
-            let workspace = self.workspaces.workspace_of_any(window).unwrap_or(*workspace);
+            let workspace = self
+                .workspaces
+                .workspace_of_any(window)
+                .unwrap_or(*workspace);
             return Some((window.clone(), workspace));
         }
         let entry = self.focus.mru().front()?;
