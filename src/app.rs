@@ -614,6 +614,9 @@ enum WorkerResult {
         switcher: Option<Box<UiSwitcherSnapshot>>,
         /// Visual focus cues for `[labs] focus_border` and `[labs] dim_inactive_displays`.
         focus_cues: Box<UiFocusCues>,
+        /// A command (not a retile) ran a full observation cycle of its own, such as
+        /// `ctl move-window` looking once more for a window id it did not know.
+        observed: bool,
     },
     Restored {
         failed: usize,

@@ -113,9 +113,53 @@ pub(super) fn worker_status_update(
     }
 }
 
+/// A command refused after running an observation cycle of its own (`ctl move-window` looking
+/// once more for a window id it did not know): that cycle was the refresh, so the main loop counts
+/// it as one. Otherwise the background retile that follows any command on an idle desk finds
+/// nothing new, and its clean result clears the refusal before a client can read it.
+pub(super) const fn observed_refusal(
+    observed: bool,
+    result: &Result<CycleStatus, WorkerError>,
+) -> bool {
+    observed && matches!(result, Err(WorkerError::Message(_)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_observed_refusal_counts_as_the_refresh_so_no_clean_retile_follows_at_once() {
+        let refusal: Result<CycleStatus, WorkerError> =
+            Err(WorkerError::Message("No workspace has window 1".into()));
+        let mut last_error = None;
+        worker_status_update(&mut last_error, false, refusal.as_ref().map(|s| s.failed));
+        assert_eq!(last_error.as_deref(), Some("No workspace has window 1"));
+
+        // A `ctl` command is activity, so the fallback refresh runs every second; on a desk
+        // idle for a while the last one is older than that.
+        let fallback_due = |since_refresh: Duration| {
+            refresh_due(
+                false,
+                false,
+                since_refresh >= fallback_refresh_interval(Duration::ZERO),
+                true,
+            )
+        };
+        let since_refresh = Duration::from_secs(3);
+        assert!(fallback_due(since_refresh));
+        // The refusal's own observation resets that clock: the next fallback is a second away.
+        let since_refresh = if observed_refusal(true, &refusal) {
+            Duration::ZERO
+        } else {
+            since_refresh
+        };
+        assert!(!fallback_due(since_refresh));
+
+        // Refusals that observed nothing, and cancellations, leave the schedule alone.
+        assert!(!observed_refusal(false, &refusal));
+        assert!(!observed_refusal(true, &Err(WorkerError::Cancelled)));
+    }
 
     #[test]
     fn automatic_resume_and_clean_cycles_preserve_update_install_failure() {

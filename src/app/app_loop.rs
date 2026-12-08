@@ -371,6 +371,7 @@ impl MainThreadAgent {
                     result,
                     switcher,
                     focus_cues,
+                    observed,
                 } if self.automatic => {
                     self.worker.finish_command();
                     self.worker_gesture_in_flight = false;
@@ -398,6 +399,12 @@ impl MainThreadAgent {
                                 "switch to workspace {workspace} failed; dropped {dropped} queued switches to it"
                             );
                         }
+                    }
+                    if observed_refusal(observed, &result) {
+                        // The refusal's own observation was this refresh: an immediate
+                        // background retile would find nothing new, and its clean result
+                        // would clear the refusal before a client could read it.
+                        self.last_refresh = Instant::now();
                     }
                     let keep_shortcuts = self.is_shortcuts_not_applied_error();
                     let status_text = worker_status_update(
@@ -438,7 +445,9 @@ impl MainThreadAgent {
                             self.bridge.publish_hud(*hud);
                         }
                         self.set_drag_outline(
-                            live_drag.then(|| status.drag_outline.clone()).flatten(),
+                            live_drag
+                                .then(|| status.drag_outline.as_deref().cloned())
+                                .flatten(),
                         );
                     } else if !live_drag {
                         self.set_drag_outline(None);

@@ -139,7 +139,7 @@ fn dragging_from_fullscreen_layout_onto_another_display_previews_and_moves() {
     assert_eq!(rt.backend.frames[&window(10)], rect(0, 30, 1280, 1410));
     assert_eq!(rt.backend.frames[&window(61)], sec_full);
     assert_eq!(
-        status.drag_outline,
+        status.drag_outline.as_deref().cloned(),
         Some(UiDragOutline {
             display_id: "main-id".into(),
             screen: rect(0, 0, 2560, 1440),
@@ -276,7 +276,7 @@ fn cross_display_drag_onto_single_tile_previews_and_commits_every_direction() {
             "{label}: source sibling should expand while window 60 previews on target"
         );
         assert_eq!(
-            preview.drag_outline,
+            preview.drag_outline.as_deref().cloned(),
             Some(UiDragOutline {
                 display_id: "main-id".into(),
                 screen: rect(0, 0, 2560, 1440),
@@ -310,7 +310,7 @@ fn cross_display_drag_onto_single_tile_previews_and_commits_every_direction() {
     let preview = send_drop(&mut rt, 10, (-720, 1295), None, true, &three);
     assert_eq!(rt.backend.frames[&window(90)], rect(-1440, 30, 1440, 1265));
     assert_eq!(
-        preview.drag_outline,
+        preview.drag_outline.as_deref().cloned(),
         Some(UiDragOutline {
             display_id: "third-id".into(),
             screen: rect(-1440, 0, 1440, 2560),
@@ -450,7 +450,7 @@ fn drag_outline_covers_same_display_and_empty_cross_display_and_clears_when_inac
     // Same-display swap over `11`'s center.
     let swap = send_drop(&mut rt, 10, (1920, 735), None, true, &outputs);
     assert_eq!(
-        swap.drag_outline,
+        swap.drag_outline.as_deref().cloned(),
         Some(UiDragOutline {
             display_id: "main-id".into(),
             screen: rect(0, 0, 2560, 1440),
@@ -461,7 +461,7 @@ fn drag_outline_covers_same_display_and_empty_cross_display_and_clears_when_inac
     // Same-display nested split near `11`'s top edge.
     let nest = send_drop(&mut rt, 10, (1920, 60), None, true, &outputs);
     assert_eq!(
-        nest.drag_outline,
+        nest.drag_outline.as_deref().cloned(),
         Some(UiDragOutline {
             display_id: "main-id".into(),
             screen: rect(0, 0, 2560, 1440),
@@ -472,7 +472,7 @@ fn drag_outline_covers_same_display_and_empty_cross_display_and_clears_when_inac
     // Empty Secondary display preview honors `single_window_max_width` centered on Secondary.
     let empty_target = send_drop(&mut rt, 10, (3840, 735), None, true, &outputs);
     assert_eq!(
-        empty_target.drag_outline,
+        empty_target.drag_outline.as_deref().cloned(),
         Some(UiDragOutline {
             display_id: "secondary-id".into(),
             screen: rect(2560, 0, 2560, 1440),

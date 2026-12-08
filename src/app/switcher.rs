@@ -400,6 +400,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         result: Result<CycleStatus, WorkerError>,
         outputs: &macos::DisplayOutputs,
         include_switcher: bool,
+        observed: bool,
     ) -> WorkerResult {
         let cues_cache = self.cycle_cues_cache.take();
         let labs = self.config.labs();
@@ -430,6 +431,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             result,
             switcher,
             focus_cues: Box::new(focus_cues),
+            observed,
         }
     }
 

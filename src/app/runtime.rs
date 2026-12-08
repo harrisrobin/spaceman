@@ -17,7 +17,7 @@ pub(super) struct CycleStatus {
     /// What the window overlay shows, when it asked.
     pub(super) window_overlay: Option<Box<UiWindowOverlay>>,
     /// Drop-slot outline for an active tile drag preview, if any.
-    pub(super) drag_outline: Option<UiDragOutline>,
+    pub(super) drag_outline: Option<Box<UiDragOutline>>,
 }
 
 pub(super) struct LayoutStatus {
@@ -205,6 +205,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         self.cycle_cues_cache = None;
         let is_drag_preview = matches!(command, WorkerCommand::Gesture(_, true, _));
         let is_pure_retile = matches!(command, WorkerCommand::Action(WorkerAction::Retile, _));
+        let cycles_before = self.space_transition.cycles_run;
         let (result, outputs) = match command {
             WorkerCommand::Action(action, outputs) => (
                 self.execute_action(action, outputs.clone(), cancelled),
@@ -288,7 +289,8 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         }
         self.check_arrangement(&outputs);
         self.reconcile_mru();
-        Some(self.published_status(result, &outputs, !is_drag_preview))
+        let observed = !is_pure_retile && self.space_transition.cycles_run != cycles_before;
+        Some(self.published_status(result, &outputs, !is_drag_preview, observed))
     }
 
     fn execute_action(
@@ -333,11 +335,10 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 display,
                 from_control,
             } => {
-                let workspace = match display {
-                    Some(display) => self.workspace_on_display(workspace, &display, &outputs)?,
-                    None => self.resolve_switch_target(workspace, target, from_control, &outputs),
-                };
-                self.switch_target(workspace, target, outputs, cancelled, origin)
+                let display = display.as_deref();
+                let ws =
+                    self.resolve_switch_target(workspace, target, display, from_control, &outputs)?;
+                self.switch_target(ws, target, outputs, cancelled, origin)
             }
             WorkerAction::SwitcherBring {
                 workspace,
@@ -375,14 +376,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 workspace,
                 display,
                 follow,
-            } => self.move_window_by_id(
-                window,
-                workspace,
-                display.as_deref(),
-                follow,
-                outputs,
-                cancelled,
-            ),
+            } => self.move_window_by_id(window, workspace, display, follow, outputs, cancelled),
             WorkerAction::MoveTab { target, follow } => {
                 let target = self.resolve_move_workspace(target, &outputs, cancelled);
                 self.move_tab(target, follow, outputs, cancelled)

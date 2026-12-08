@@ -35,7 +35,8 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         let drag_outline = self
             .gesture
             .as_ref()
-            .and_then(|gesture| gesture.active_drag_outline(visible, &self.workspaces));
+            .and_then(|gesture| gesture.active_drag_outline(visible, &self.workspaces))
+            .map(Box::new);
         CycleStatus {
             missing_frontmost_window: None,
             close_recheck: None,

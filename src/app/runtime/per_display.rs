@@ -201,30 +201,35 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
     /// `ctl switch-target N`: N names the focused display's workspace, as `ctl switch N` does.
     /// With a window or slot, the display whose workspace N holds it wins, so a client can
     /// reach a tile on any display; one found nowhere keeps the focused display's workspace.
+    /// With `--display`, N is that display's workspace ([`Self::workspace_on_display`]).
     pub(in crate::app) fn resolve_switch_target(
         &mut self,
         workspace: WorkspaceId,
         target: Option<crate::window_mru::SwitchWindowTarget>,
+        display: Option<&str>,
         from_control: bool,
         outputs: &macos::DisplayOutputs,
-    ) -> WorkspaceId {
+    ) -> Result<WorkspaceId, WorkerError> {
+        if let Some(display) = display {
+            return self.workspace_on_display(workspace, display, outputs);
+        }
         if !from_control || !self.config.per_display_workspaces() || workspace.pool() != Some(0) {
-            return workspace;
+            return Ok(workspace);
         }
         let focused = self.resolve_switch_workspace(workspace, outputs);
         let (Some(target), Some(number)) = (target, workspace.number()) else {
-            return focused;
+            return Ok(focused);
         };
         if self.switch_target_window(focused, target).is_some() {
-            return focused;
+            return Ok(focused);
         }
-        (0..=WorkspaceId::EXTRA_DISPLAY_POOLS)
+        Ok((0..=WorkspaceId::EXTRA_DISPLAY_POOLS)
             .filter_map(|pool| WorkspaceId::for_pool(pool, number))
             .find(|candidate| {
                 self.workspaces.is_enabled(*candidate)
                     && self.switch_target_window(*candidate, target).is_some()
             })
-            .unwrap_or(focused)
+            .unwrap_or(focused))
     }
 
     /// `ctl switch-target --display` and `ctl move-window --display`: `workspace` on the

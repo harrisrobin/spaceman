@@ -139,7 +139,9 @@ leaves the Scratchpad, and a hidden Scratchpad window is not found.
 Like other worker commands, the reply is `queued` once the command is admitted. A window id no
 workspace has, a display that is not connected, or a workspace not on the `--display` given moves
 nothing and is reported in `ctl status`'s `last_error`; an id Spaceman does not know yet is looked for
-in one fresh observation (an ordinary refresh) before it is refused. A malformed request (no
+in one fresh observation (an ordinary refresh) before it is refused. `last_error` keeps a refusal only
+until the next cycle that succeeds, which follows any command on an idle desk within about a second
+(often a few hundred milliseconds), so a client polls `ctl status` right after sending to read it. A malformed request (no
 `--window` or workspace, a repeated option, an out-of-range number, an option with no value, or
 `--display` together with `--window` or `--slot` on `switch-target`) is refused before it is sent.
 

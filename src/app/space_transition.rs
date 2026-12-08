@@ -50,6 +50,8 @@ pub(super) struct SpaceTransitionState {
     /// snapshot must not push that cycle's arrival decisions past
     /// [`SLIDE_ARRIVAL_WINDOW`] (#860).
     pub(super) cycle_started_at: Option<Instant>,
+    /// Full cycles run so far, so a command can tell whether it ran one.
+    pub(super) cycles_run: u64,
 }
 
 impl SpaceTransitionState {
@@ -389,6 +391,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         let outer = std::mem::replace(&mut self.space_transition.cycle_started_at, started);
         let status = self.run_cycle(outputs, cancelled);
         self.space_transition.cycle_started_at = outer;
+        self.space_transition.cycles_run += 1;
         status
     }
 

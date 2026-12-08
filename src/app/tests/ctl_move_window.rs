@@ -360,3 +360,35 @@ fn switch_target_display_refuses_a_workspace_not_on_that_display() {
     assert_eq!(refused, "Workspace D is not on display main-id");
     assert_user_undisturbed(&rt, &rt.status(0, &outputs()));
 }
+
+/// Whether the worker reports that `action` ran an observation cycle of its own.
+fn observed(rt: &mut WorkspaceRuntime<FakeBackend>, action: WorkerAction) -> bool {
+    let Some(WorkerResult::Status { observed, .. }) = rt.execute(
+        WorkerCommand::Action(action, outputs()),
+        &AtomicBool::new(false),
+    ) else {
+        panic!("missing worker status");
+    };
+    observed
+}
+
+#[test]
+fn an_unknown_id_refusal_reports_its_own_observation_so_it_stays_readable() {
+    let mut rt = desks(PER_DISPLAY);
+    rt.backend.observation = Some(observation_for_windows(
+        "com.example.Test",
+        &window(10),
+        &[(window(10), frame(50)), (window(11), frame(500))],
+    ));
+
+    // Looked for once more in a fresh observation, then refused: the main loop counts that
+    // observation as its refresh instead of retiling at once and clearing `last_error`.
+    assert!(observed(&mut rt, move_window(99, ws(4), None, false)));
+    // Refused or done without observing: nothing to report.
+    assert!(!observed(
+        &mut rt,
+        move_window(11, ws(4), Some("unplugged-id"), false)
+    ));
+    assert!(!observed(&mut rt, move_window(11, ws(4), None, false)));
+    assert!(!observed(&mut rt, WorkerAction::Retile));
+}

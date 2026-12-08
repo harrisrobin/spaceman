@@ -283,7 +283,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         &mut self,
         window_id: u32,
         workspace: WorkspaceId,
-        display: Option<&str>,
+        display: Option<String>,
         follow: bool,
         outputs: macos::DisplayOutputs,
         cancelled: &AtomicBool,
@@ -297,7 +297,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             }
         };
         let target = match display {
-            Some(display) => self.workspace_on_display(workspace, display, &outputs)?,
+            Some(display) => self.workspace_on_display(workspace, &display, &outputs)?,
             None => self.workspace_on_window_display(&window, workspace, &outputs),
         };
         match self.move_window_outcome(
