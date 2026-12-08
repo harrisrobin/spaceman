@@ -275,9 +275,10 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
 
     /// `ctl move-window`: moves the window with `window_id`, focused or not, shown or parked,
     /// to `workspace` without switching any display. A number names the workspace on the
-    /// window's own display, or on `display`. Unless `follow`, focus and the pointer stay where
-    /// they are: only a focused window leaving the screen hands focus on, as any move does.
-    /// With `follow`, focus and the pointer follow it onto a workspace on screen.
+    /// window's own display, or on `display`. Unless `follow`, focus stays where it is: only a
+    /// focused window leaving the screen hands focus on, as any move does. With `follow`, focus
+    /// follows it onto a workspace on screen, as the Desk Switcher's move does. The pointer
+    /// never moves (`Passive`), as with the Desk Switcher.
     pub(in crate::app) fn move_window_by_id(
         &mut self,
         window_id: u32,
@@ -299,13 +300,15 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             Some(display) => self.workspace_on_display(workspace, display, &outputs)?,
             None => self.workspace_on_window_display(&window, workspace, &outputs),
         };
-        let origin = if follow {
-            CommandOrigin::Explicit
-        } else {
-            CommandOrigin::Passive
-        };
         match self.move_window_outcome(
-            window, target, true, follow, None, outputs, cancelled, origin,
+            window,
+            target,
+            true,
+            follow,
+            None,
+            outputs,
+            cancelled,
+            CommandOrigin::Passive,
         )? {
             MoveWindowOutcome::Moved(status) | MoveWindowOutcome::Retired(status) => Ok(status),
         }

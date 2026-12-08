@@ -396,7 +396,7 @@ fn parse_switch_target(
             Some(SwitchWindowTarget::Window(window_number(window)?)),
             None,
         )),
-        ["--display", display] => Ok((None, Some((*display).into()))),
+        ["--display", display] if !display.starts_with("--") => Ok((None, Some((*display).into()))),
         _ => {
             Err("expected switch-target WORKSPACE [--slot ID | --window ID | --display ID]".into())
         }
@@ -490,6 +490,7 @@ mod tests {
             }
         );
         assert!(parse_line("switch-target 3 --display").is_err());
+        assert!(parse_line("switch-target 3 --display --follow").is_err());
         assert!(parse_line("switch-target 3 --display A --window 2").is_err());
         assert!(parse_line("switch-target 3 --window 2 --display A").is_err());
         assert!(parse_line("switch-target 3 --slot 1 --display A").is_err());

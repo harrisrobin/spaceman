@@ -42,6 +42,7 @@ impl CommandOrigin {
             | WorkerAction::StepWorkspace(_)
             | WorkerAction::MoveFocusedStep { .. }
             | WorkerAction::MoveTab { .. }
+            // Interrupts a pending hover focus; the move itself never moves the pointer.
             | WorkerAction::MoveWindow { follow: true, .. } => Self::Explicit,
             _ => Self::Passive,
         }

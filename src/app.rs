@@ -329,8 +329,8 @@ pub(crate) enum WorkerAction {
     /// `ctl move-window`: move the window with this window id, focused or not, shown or
     /// parked, to `workspace` without switching any display. A number names the workspace on
     /// the window's own display, or on `display` when given. Focus stays where it is unless
-    /// the window had it and left the screen; `follow` lets focus and the pointer follow it
-    /// onto a workspace on screen, as the Desk Switcher's move does.
+    /// the window had it and left the screen; `follow` lets focus follow it onto a workspace
+    /// on screen, as the Desk Switcher's move does. The pointer never moves.
     MoveWindow {
         window: u32,
         workspace: WorkspaceId,

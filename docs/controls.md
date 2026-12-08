@@ -121,25 +121,27 @@ tiled or floating, focused or not, on a workspace on screen or a hidden one, wit
 display. `ID` is the window id `ctl debug` reports (`window_id`), the same one `switch-target --window`
 takes. With `per_display_workspaces = true`, `1`–`10` means that workspace on the window's own display,
 and `--display ID` (a display `id` from `ctl debug` or `spaceman displays`) names another display's,
-even an empty one; otherwise a number means what it does for `ctl move`, and `--display` must name the
-display that workspace is on. Named workspaces `A`–`Z` work as they do for `switch-target`.
+even an empty one. For named workspaces `A`–`Z`, and for every workspace when
+`per_display_workspaces = false`, a workspace means what it does for `ctl move`, and `--display` must
+name the display that workspace already lives on. `switch-target WORKSPACE --display ID` follows the
+same rules.
 
 The window lands where `ctl move` would put it: appended to the target's split (beside its last-focused
-tile in Dwindle), parked off-screen when the target is hidden. Without `--follow`, keyboard focus and
-the pointer stay where they are, even when the window lands on a workspace on screen; only a focused
-window leaving the screen hands focus to the next window on its workspace, as every move does. With
-`--follow`, focus follows the window onto a workspace on screen (and the pointer with it, under
-Mouse follows focus), as the `⌘Tab` switcher's move does; a hidden target is still not switched to.
-A floating window stays floating (carried at its size onto another display's workspace on screen), a
-pinned one stays pinned and on screen, a summoned Scratchpad window leaves the Scratchpad, and a
-hidden Scratchpad window is not found.
+tile in Dwindle), parked off-screen when the target is hidden. Without `--follow`, keyboard focus stays
+where it is, even when the window lands on a workspace on screen; only a focused window leaving the
+screen hands focus to the next window on its workspace, as every move does. With `--follow`, focus
+follows the window onto a workspace on screen, as the `⌘Tab` switcher's move does; a hidden target is
+still not switched to. Neither form moves the pointer. The Workspace HUD shows the move, as for any
+move, without taking focus. A floating window stays floating (carried at its size onto another
+display's workspace on screen), a pinned one stays pinned and on screen, a summoned Scratchpad window
+leaves the Scratchpad, and a hidden Scratchpad window is not found.
 
-Like other worker commands, the reply is `queued` once the command is admitted; a window id no
-workspace has (after one fresh observation), a display that is not connected, or a workspace not on
-the `--display` given changes nothing and is reported in `ctl status`'s `last_error`, as an unknown
-`switch-target --window` is. A malformed request (no `--window` or workspace, a repeated option, an
-out-of-range number, or `--display` together with `--window` or `--slot` on `switch-target`) is
-refused before it is sent.
+Like other worker commands, the reply is `queued` once the command is admitted. A window id no
+workspace has, a display that is not connected, or a workspace not on the `--display` given moves
+nothing and is reported in `ctl status`'s `last_error`; an id Spaceman does not know yet is looked for
+in one fresh observation (an ordinary refresh) before it is refused. A malformed request (no
+`--window` or workspace, a repeated option, an out-of-range number, an option with no value, or
+`--display` together with `--window` or `--slot` on `switch-target`) is refused before it is sent.
 
 `ctl status` lists `"capabilities": ["move-window", "switch-target-display"]`, so a client can tell,
 without changing anything, that this Spaceman takes `move-window` and `switch-target --display`; an

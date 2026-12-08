@@ -200,16 +200,24 @@ fn the_focused_window_leaving_the_screen_hands_focus_on_without_the_pointer() {
 fn the_focused_window_landing_on_another_display_keeps_focus_without_the_pointer() {
     let mut rt = desks(PER_DISPLAY);
 
+    rt.workspaces
+        .set_deck(sec_ws(1), crate::workspace::DeckMode::Monocle);
+
     let status = act(&mut rt, move_window(10, ws(1), Some("secondary-id"), false));
 
     assert_eq!(status.active, vec![ws(1), sec_ws(1)]);
     assert_eq!(rt.workspaces.workspace_of(&window(10)), Some(sec_ws(1)));
+    // Focus is asked for again on the window that had it, so Option+Tab history and the
+    // Fullscreen Layout's front window follow it to its new workspace.
+    assert_eq!(focus_calls(&rt), vec![window(10)]);
     assert_eq!(rt.backend.focused, Some(window(10)));
+    assert_eq!(rt.focus.history().current, Some(sec_ws(1)));
+    assert_eq!(rt.workspaces.last_focused_tile(sec_ws(1)), Some(SlotId(10)));
     assert_eq!(warps(&rt), 0);
 }
 
 #[test]
-fn follow_lets_focus_and_the_pointer_follow_the_window_on_screen_without_switching() {
+fn follow_lets_focus_follow_the_window_on_screen_without_switching_or_the_pointer() {
     let mut rt = desks(PER_DISPLAY);
 
     let status = act(&mut rt, move_window(11, ws(1), Some("secondary-id"), true));
@@ -217,8 +225,9 @@ fn follow_lets_focus_and_the_pointer_follow_the_window_on_screen_without_switchi
     assert_eq!(status.active, vec![ws(1), sec_ws(1)]);
     assert_eq!(rt.workspaces.workspace_of(&window(11)), Some(sec_ws(1)));
     assert_eq!(rt.backend.focused, Some(window(11)));
-    let pointer = rt.backend.pointer.unwrap();
-    assert!(rt.backend.frames[&window(11)].contains(pointer.0, pointer.1));
+    // As with the Desk Switcher's move, the pointer stays, whatever Mouse follows focus says.
+    assert_eq!(warps(&rt), 0);
+    assert_eq!(rt.backend.pointer, Some((100, 100)));
 
     // Onto a hidden workspace nothing follows: no switch, focus stays.
     let mut rt = desks(PER_DISPLAY);
@@ -308,4 +317,46 @@ fn switch_target_display_shows_an_empty_workspace_on_that_display() {
         },
     );
     assert_eq!(refused, "Display unplugged-id is not connected");
+}
+
+const PER_DISPLAY_NAMED: &str = "version = 1\n[settings]\nper_display_workspaces = true\nmouse_follows_focus = \"window\"\n[[workspaces]]\nworkspace = \"D\"\nmonitor = \"secondary\"\n";
+
+#[test]
+fn a_named_workspace_works_as_for_switch_target_and_refuses_another_display() {
+    let mut rt = desks(PER_DISPLAY_NAMED);
+    let d = WorkspaceId::named('D').unwrap();
+
+    // D lives on Secondary and is hidden: the window is parked there, nothing else moves.
+    let status = act(&mut rt, move_window(11, d, None, false));
+    assert_user_undisturbed(&rt, &status);
+    assert_eq!(rt.workspaces.workspace_of(&window(11)), Some(d));
+    assert!(rt.parked.contains_key(&window(11)));
+
+    act(&mut rt, move_window(30, d, Some("secondary-id"), false));
+    assert_eq!(rt.workspaces.workspace_of(&sec_window(30)), Some(d));
+
+    assert_eq!(
+        refusal(&mut rt, move_window(10, d, Some("main-id"), false)),
+        "Workspace D is not on display main-id"
+    );
+    assert_eq!(rt.workspaces.workspace_of(&window(10)), Some(ws(1)));
+}
+
+#[test]
+fn switch_target_display_refuses_a_workspace_not_on_that_display() {
+    let mut rt = desks(PER_DISPLAY_NAMED);
+    let d = WorkspaceId::named('D').unwrap();
+
+    let refused = refusal(
+        &mut rt,
+        WorkerAction::SwitchTarget {
+            workspace: d,
+            target: None,
+            display: Some("main-id".into()),
+            from_control: true,
+        },
+    );
+
+    assert_eq!(refused, "Workspace D is not on display main-id");
+    assert_user_undisturbed(&rt, &rt.status(0, &outputs()));
 }
