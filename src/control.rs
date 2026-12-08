@@ -28,7 +28,11 @@ const REQUEST_READ_TIMEOUT: Duration = Duration::from_millis(250);
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(5);
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(6);
 
-pub const COMMAND_USAGE: &str = "status|debug|settings|open TARGET|open-settings|open-accessibility|check-for-updates|toggle-launch-at-login|switch WORKSPACE|switch next|prev|switch-target WORKSPACE [--slot ID|--window ID]|back-and-forth|move-workspace [next|prev|DISPLAY]|move WORKSPACE [--follow]|move next|prev [--follow]|move-tab WORKSPACE [--follow]|move-app ID WORKSPACE|focus DIR|focus next|focus prev|move-direction DIR|layout|fullscreen|float|pin|resize shrink|resize grow|resize width|height POINTS|balance|scratchpad toggle|scratchpad mark|pause|resume|retile|wrong|restore-command-tab|restart|quit";
+pub const COMMAND_USAGE: &str = "status|debug|settings|open TARGET|open-settings|open-accessibility|check-for-updates|toggle-launch-at-login|switch WORKSPACE|switch next|prev|switch-target WORKSPACE [--slot ID|--window ID|--display ID]|back-and-forth|move-workspace [next|prev|DISPLAY]|move WORKSPACE [--follow]|move next|prev [--follow]|move-tab WORKSPACE [--follow]|move-app ID WORKSPACE|move-window --window ID WORKSPACE [--display ID] [--follow]|focus DIR|focus next|focus prev|move-direction DIR|layout|fullscreen|float|pin|resize shrink|resize grow|resize width|height POINTS|balance|scratchpad toggle|scratchpad mark|pause|resume|retile|wrong|restore-command-tab|restart|quit";
+
+/// What `ctl status` lists under `capabilities`, so a client can tell, without changing
+/// anything, which commands newer than it expects this agent takes.
+pub(crate) const CAPABILITIES: &[&str] = &["move-window", "switch-target-display"];
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Command {
@@ -303,11 +307,15 @@ fn parse_line(line: &str) -> Result<Command, String> {
             Some(step) => WorkerAction::StepWorkspace(step),
             None => WorkerAction::SwitchWorkspace(WorkspaceId::parse(target)?),
         },
-        ["switch-target", workspace, rest @ ..] => WorkerAction::SwitchTarget {
-            workspace: WorkspaceId::parse(workspace)?,
-            target: parse_switch_target(rest)?,
-            from_control: true,
-        },
+        ["switch-target", workspace, rest @ ..] => {
+            let (target, display) = parse_switch_target(rest)?;
+            WorkerAction::SwitchTarget {
+                workspace: WorkspaceId::parse(workspace)?,
+                target,
+                display,
+                from_control: true,
+            }
+        }
         ["back-and-forth"] => WorkerAction::WorkspaceBackAndForth,
         ["move", target] => match WorkspaceStep::parse(target) {
             Some(step) => WorkerAction::MoveFocusedStep {
@@ -335,6 +343,7 @@ fn parse_line(line: &str) -> Result<Command, String> {
         ["move-app", bundle_id, workspace] => {
             WorkerAction::MoveApp((*bundle_id).into(), WorkspaceId::parse(workspace)?)
         }
+        ["move-window", rest @ ..] => parse_move_window(rest)?,
         ["focus", "next"] => WorkerAction::CycleFocus,
         ["focus", "prev"] => WorkerAction::CycleFocusPrevious,
         ["focus", direction] => WorkerAction::Focus(direction.parse()?),
@@ -360,20 +369,69 @@ fn parse_line(line: &str) -> Result<Command, String> {
     Ok(Command::Queue(action))
 }
 
-/// `switch-target`'s optional window: `--slot ID` for a tile, `--window ID` for any window.
-fn parse_switch_target(arguments: &[&str]) -> Result<Option<SwitchWindowTarget>, String> {
-    let number = |value: &str| {
-        value
-            .parse::<u64>()
-            .map_err(|_| format!("expected a number, got {value:?}"))
-    };
+/// A number option's value, such as `--window`'s or `--slot`'s.
+fn number(value: &str) -> Result<u64, String> {
+    value
+        .parse::<u64>()
+        .map_err(|_| format!("expected a number, got {value:?}"))
+}
+
+fn window_number(value: &str) -> Result<u32, String> {
+    u32::try_from(number(value)?).map_err(|_| format!("window number out of range: {value}"))
+}
+
+/// `switch-target`'s optional window (`--slot ID` for a tile, `--window ID` for any window) or
+/// display (`--display ID`, as `ctl debug` reports it, to name a workspace on that display even
+/// when it is empty). A window or slot already says which display, so the two do not combine.
+fn parse_switch_target(
+    arguments: &[&str],
+) -> Result<(Option<SwitchWindowTarget>, Option<String>), String> {
     match arguments {
-        [] => Ok(None),
-        ["--slot", slot] => Ok(Some(SwitchWindowTarget::Slot(crate::SlotId(number(slot)?)))),
-        ["--window", window] => u32::try_from(number(window)?)
-            .map(|window| Some(SwitchWindowTarget::Window(window)))
-            .map_err(|_| format!("window number out of range: {window}")),
-        _ => Err("expected switch-target WORKSPACE [--slot ID | --window ID]".into()),
+        [] => Ok((None, None)),
+        ["--slot", slot] => Ok((
+            Some(SwitchWindowTarget::Slot(crate::SlotId(number(slot)?))),
+            None,
+        )),
+        ["--window", window] => Ok((
+            Some(SwitchWindowTarget::Window(window_number(window)?)),
+            None,
+        )),
+        ["--display", display] => Ok((None, Some((*display).into()))),
+        _ => {
+            Err("expected switch-target WORKSPACE [--slot ID | --window ID | --display ID]".into())
+        }
+    }
+}
+
+/// `move-window --window ID WORKSPACE [--display ID] [--follow]`, its options in any order.
+fn parse_move_window(arguments: &[&str]) -> Result<WorkerAction, String> {
+    const USAGE: &str = "expected move-window --window ID WORKSPACE [--display ID] [--follow]";
+    let (mut window, mut workspace, mut display, mut follow) = (None, None, None, false);
+    let mut arguments = arguments.iter();
+    while let Some(&argument) = arguments.next() {
+        match argument {
+            "--window" if window.is_none() => {
+                window = Some(window_number(arguments.next().ok_or(USAGE)?)?);
+            }
+            "--display" if display.is_none() => {
+                let value = arguments.next().filter(|value| !value.starts_with("--"));
+                display = Some((*value.ok_or(USAGE)?).to_string());
+            }
+            "--follow" if !follow => follow = true,
+            value if workspace.is_none() && !value.starts_with("--") => {
+                workspace = Some(WorkspaceId::parse(value)?);
+            }
+            _ => return Err(USAGE.into()),
+        }
+    }
+    match (window, workspace) {
+        (Some(window), Some(workspace)) => Ok(WorkerAction::MoveWindow {
+            window,
+            workspace,
+            display,
+            follow,
+        }),
+        _ => Err(USAGE.into()),
     }
 }
 
@@ -394,6 +452,7 @@ mod tests {
             WorkerAction::SwitchTarget {
                 workspace: three,
                 target: None,
+                display: None,
                 from_control: true,
             }
         );
@@ -402,6 +461,7 @@ mod tests {
             WorkerAction::SwitchTarget {
                 workspace: three,
                 target: Some(SwitchWindowTarget::Slot(crate::SlotId(12))),
+                display: None,
                 from_control: true,
             }
         );
@@ -410,6 +470,7 @@ mod tests {
             WorkerAction::SwitchTarget {
                 workspace: WorkspaceId::named('D').unwrap(),
                 target: Some(SwitchWindowTarget::Window(4021)),
+                display: None,
                 from_control: true,
             }
         );
@@ -419,6 +480,76 @@ mod tests {
         assert!(parse_line("switch-target 3 --slot x").is_err());
         assert!(parse_line("switch-target 3 --window 99999999999").is_err());
         assert!(parse_line("switch-target 3 --slot 1 --window 2").is_err());
+        assert_eq!(
+            parsed("switch-target 3 --display AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"),
+            WorkerAction::SwitchTarget {
+                workspace: three,
+                target: None,
+                display: Some("AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE".into()),
+                from_control: true,
+            }
+        );
+        assert!(parse_line("switch-target 3 --display").is_err());
+        assert!(parse_line("switch-target 3 --display A --window 2").is_err());
+        assert!(parse_line("switch-target 3 --window 2 --display A").is_err());
+        assert!(parse_line("switch-target 3 --slot 1 --display A").is_err());
+    }
+
+    #[test]
+    fn parses_move_window() {
+        let parsed = |line| match parse_line(line).unwrap() {
+            Command::Queue(action) => action,
+            command => {
+                panic!("{line:?} parsed as {command:?}")
+            }
+        };
+        let move_window = |workspace, display: Option<&str>, follow| WorkerAction::MoveWindow {
+            window: 4021,
+            workspace,
+            display: display.map(Into::into),
+            follow,
+        };
+        let three = WorkspaceId::THREE;
+        assert_eq!(
+            parsed("move-window --window 4021 3"),
+            move_window(three, None, false)
+        );
+        assert_eq!(
+            parsed("move-window 3 --window 4021"),
+            move_window(three, None, false)
+        );
+        assert_eq!(
+            parsed("move-window --window 4021 D --follow"),
+            move_window(WorkspaceId::named('D').unwrap(), None, true)
+        );
+        assert_eq!(
+            parsed("move-window --follow --display ABC --window 4021 3"),
+            move_window(three, Some("ABC"), true)
+        );
+        assert_eq!(
+            parsed("move-window --window 4021 3 --display ABC"),
+            move_window(three, Some("ABC"), false)
+        );
+        for refused in [
+            "move-window",
+            "move-window 3",
+            "move-window --window 4021",
+            "move-window --window 3",
+            "move-window --window x 3",
+            "move-window --window 99999999999 3",
+            "move-window --window 4021 11",
+            "move-window --window 4021 next",
+            "move-window --window 4021 3 4",
+            "move-window --window 4021 --window 4022 3",
+            "move-window --window 4021 3 --display",
+            "move-window --window 4021 3 --display --follow",
+            "move-window --window 4021 3 --display A --display B",
+            "move-window --window 4021 3 --follow --follow",
+            "move-window --window 4021 3 --slot 2",
+        ] {
+            assert!(parse_line(refused).is_err(), "{refused:?} parsed");
+        }
+        assert!(COMMAND_USAGE.contains("move-window --window ID WORKSPACE"));
     }
 
     #[test]

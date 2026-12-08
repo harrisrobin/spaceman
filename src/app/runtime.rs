@@ -330,10 +330,13 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             WorkerAction::SwitchTarget {
                 workspace,
                 target,
+                display,
                 from_control,
             } => {
-                let workspace =
-                    self.resolve_switch_target(workspace, target, from_control, &outputs);
+                let workspace = match display {
+                    Some(display) => self.workspace_on_display(workspace, &display, &outputs)?,
+                    None => self.resolve_switch_target(workspace, target, from_control, &outputs),
+                };
                 self.switch_target(workspace, target, outputs, cancelled, origin)
             }
             WorkerAction::SwitcherBring {
@@ -367,6 +370,19 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 let workspace = self.resolve_switch_workspace(workspace, &outputs);
                 self.move_app(&bundle_id, workspace, outputs, cancelled)
             }
+            WorkerAction::MoveWindow {
+                window,
+                workspace,
+                display,
+                follow,
+            } => self.move_window_by_id(
+                window,
+                workspace,
+                display.as_deref(),
+                follow,
+                outputs,
+                cancelled,
+            ),
             WorkerAction::MoveTab { target, follow } => {
                 let target = self.resolve_move_workspace(target, &outputs, cancelled);
                 self.move_tab(target, follow, outputs, cancelled)

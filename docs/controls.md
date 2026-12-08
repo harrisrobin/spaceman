@@ -114,6 +114,37 @@ queued `move-tab` calls serialize across that 800 ms window so rapid sends from 
 cleanly. Bind a chord in [`[shortcuts.bindings]`](configuration.md#shortcuts), such as
 `"ctrl+alt+shift+2" = "move-tab 2"`.
 
+## Move a Window by ID
+
+`spaceman ctl move-window --window ID WORKSPACE [--display ID] [--follow]` moves one managed window,
+tiled or floating, focused or not, on a workspace on screen or a hidden one, without switching any
+display. `ID` is the window id `ctl debug` reports (`window_id`), the same one `switch-target --window`
+takes. With `per_display_workspaces = true`, `1`–`10` means that workspace on the window's own display,
+and `--display ID` (a display `id` from `ctl debug` or `spaceman displays`) names another display's,
+even an empty one; otherwise a number means what it does for `ctl move`, and `--display` must name the
+display that workspace is on. Named workspaces `A`–`Z` work as they do for `switch-target`.
+
+The window lands where `ctl move` would put it: appended to the target's split (beside its last-focused
+tile in Dwindle), parked off-screen when the target is hidden. Without `--follow`, keyboard focus and
+the pointer stay where they are, even when the window lands on a workspace on screen; only a focused
+window leaving the screen hands focus to the next window on its workspace, as every move does. With
+`--follow`, focus follows the window onto a workspace on screen (and the pointer with it, under
+Mouse follows focus), as the `⌘Tab` switcher's move does; a hidden target is still not switched to.
+A floating window stays floating (carried at its size onto another display's workspace on screen), a
+pinned one stays pinned and on screen, a summoned Scratchpad window leaves the Scratchpad, and a
+hidden Scratchpad window is not found.
+
+Like other worker commands, the reply is `queued` once the command is admitted; a window id no
+workspace has (after one fresh observation), a display that is not connected, or a workspace not on
+the `--display` given changes nothing and is reported in `ctl status`'s `last_error`, as an unknown
+`switch-target --window` is. A malformed request (no `--window` or workspace, a repeated option, an
+out-of-range number, or `--display` together with `--window` or `--slot` on `switch-target`) is
+refused before it is sent.
+
+`ctl status` lists `"capabilities": ["move-window", "switch-target-display"]`, so a client can tell,
+without changing anything, that this Spaceman takes `move-window` and `switch-target --display`; an
+older Spaceman has no `capabilities` key.
+
 ## Scratchpad (Lab)
 
 With `[labs] scratchpad = true` ([Configuration › Labs](configuration.md#labs)), Spaceman registers
@@ -215,16 +246,17 @@ links `~/.local/bin/spaceman`, and direct ZIP installs bundle
 
 | Command | Action |
 | --- | --- |
-| `spaceman ctl status` | Print `mode`, `busy`, `active_workspaces`, and `last_error` JSON |
+| `spaceman ctl status` | Print `mode`, `busy`, `active_workspaces`, `last_error`, and `capabilities` JSON |
 | `spaceman ctl debug` | Print title-free displays, tiles, floats, directional `targets`, and `parking_exempt` JSON |
 | `spaceman ctl settings` | Print agent-only Settings state JSON |
 | `spaceman ctl switch WORKSPACE\|next\|prev` | Switch to workspace `1`–`10` / enabled `A`–`Z` (repeats cycle tiles), or step along the display |
-| `spaceman ctl switch-target WORKSPACE [--window ID \| --slot ID]` | Switch to `WORKSPACE` and focus one exact window or slot without repeat cycling; with `per_display_workspaces = true`, `1`–`10` means the focused display's workspace, or the display whose workspace of that number holds the window or slot |
+| `spaceman ctl switch-target WORKSPACE [--window ID \| --slot ID \| --display ID]` | Switch to `WORKSPACE` and focus one exact window or slot without repeat cycling; with `per_display_workspaces = true`, `1`–`10` means the focused display's workspace, or the display whose workspace of that number holds the window or slot, or the display `--display` names, even when that workspace is empty ([Move a Window by ID](#move-a-window-by-id)) |
 | `spaceman ctl back-and-forth` | Focus the previously focused workspace (`Option+Tab`) |
 | `spaceman ctl move-workspace [next\|prev\|DISPLAY]` | Move the focused workspace to another display (default `next`) |
 | `spaceman ctl move WORKSPACE\|next\|prev [--follow]` | Move the focused window to a workspace or step along its display |
 | `spaceman ctl move-tab WORKSPACE [--follow]` | Send the focused window's active tab to `WORKSPACE` ([Send Tab to Workspace](#send-tab-to-workspace)) |
 | `spaceman ctl move-app BUNDLE_ID WORKSPACE` | Move every managed window of `BUNDLE_ID` to `WORKSPACE` |
+| `spaceman ctl move-window --window ID WORKSPACE [--display ID] [--follow]` | Move any managed window to `WORKSPACE` without switching or taking focus ([Move a Window by ID](#move-a-window-by-id)) |
 | `spaceman ctl focus left\|down\|up\|right\|next\|prev` | Focus in a direction (including empty adjacent displays) or cycle workspace windows |
 | `spaceman ctl move-direction left\|down\|up\|right` | Move or nest the focused tile in that direction |
 | `spaceman ctl layout` / `fullscreen` / `float` / `pin` | Toggle root split axis, Fullscreen Layout, floating, or cross-workspace pin |

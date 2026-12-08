@@ -66,6 +66,7 @@ impl MainThreadAgent {
                     "busy": self.worker.is_busy(),
                     "last_error": self.last_error.as_deref(),
                     "active_workspaces": self.active_workspaces,
+                    "capabilities": crate::control::CAPABILITIES,
                 })
                 .to_string()),
                 ControlCommand::Settings => {

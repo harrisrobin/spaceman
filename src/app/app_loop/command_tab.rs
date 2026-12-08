@@ -368,6 +368,7 @@ impl MainThreadAgent {
                 self.switcher_worker_action(WorkerAction::SwitchTarget {
                     workspace,
                     target,
+                    display: None,
                     from_control: false,
                 });
             }

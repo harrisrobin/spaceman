@@ -362,7 +362,9 @@ gives each connected display its own independent workspaces `1`–`10`: shortcut
 assignments), `Option+Shift+Tab` moves a workspace's windows to the matching number on the next
 display, and unplugging an external display rehomes its windows onto the main display's `1`–`10`.
 `ctl switch-target N --window ID` (or `--slot ID`) shows workspace `N` of whichever display holds
-that window.
+that window, and `ctl switch-target N --display ID` shows that display's workspace `N`, even an empty
+one. `ctl move-window --window ID N` moves a window to workspace `N` of its own display, or of the
+display `--display ID` names ([Controls › Move a Window by ID](controls.md#move-a-window-by-id)).
 
 When `per_display_workspaces = false` (and for named workspaces `A`–`Z`), `[[workspaces]] monitor`
 accepts `"main"`, `"secondary"` (first non-main display), or an exact display UUID or name from

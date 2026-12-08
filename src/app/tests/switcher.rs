@@ -313,6 +313,7 @@ fn switch_target_reveals_the_workspace_and_focuses_the_exact_tile() {
         WorkerAction::SwitchTarget {
             workspace: ws(2),
             target: Some(slot(31)),
+            display: None,
             from_control: false,
         },
     );
@@ -348,6 +349,7 @@ fn switch_target_focuses_a_float_by_its_window() {
         WorkerAction::SwitchTarget {
             workspace: ws(2),
             target: Some(SwitchWindowTarget::Window(35)),
+            display: None,
             from_control: false,
         },
     )
@@ -370,6 +372,7 @@ fn switch_target_on_a_shown_workspace_only_moves_focus() {
         WorkerAction::SwitchTarget {
             workspace: WorkspaceId::ONE,
             target: Some(slot(20)),
+            display: None,
             from_control: false,
         },
     )
@@ -395,6 +398,7 @@ fn a_failed_switch_target_rolls_back() {
         WorkerAction::SwitchTarget {
             workspace: ws(2),
             target: Some(slot(31)),
+            display: None,
             from_control: false,
         },
     );
@@ -426,6 +430,7 @@ fn switch_target_rejects_a_window_the_workspace_does_not_have() {
         WorkerAction::SwitchTarget {
             workspace: ws(2),
             target: Some(slot(10)),
+            display: None,
             from_control: false,
         },
     );

@@ -290,6 +290,9 @@ pub(crate) enum WorkerAction {
     SwitchTarget {
         workspace: WorkspaceId,
         target: Option<crate::window_mru::SwitchWindowTarget>,
+        /// `ctl switch-target --display`: the display, by the id `ctl debug` reports, whose
+        /// workspace of that number to show, even an empty one.
+        display: Option<String>,
         /// `ctl switch-target`: with per-display workspaces a number names the focused
         /// display's workspace (as `ctl switch`'s does), or the display whose workspace of that
         /// number holds `target`. The Desk Switcher names its exact workspace.
@@ -323,6 +326,17 @@ pub(crate) enum WorkerAction {
         follow: bool,
     },
     MoveApp(String, WorkspaceId),
+    /// `ctl move-window`: move the window with this window id, focused or not, shown or
+    /// parked, to `workspace` without switching any display. A number names the workspace on
+    /// the window's own display, or on `display` when given. Focus stays where it is unless
+    /// the window had it and left the screen; `follow` lets focus and the pointer follow it
+    /// onto a workspace on screen, as the Desk Switcher's move does.
+    MoveWindow {
+        window: u32,
+        workspace: WorkspaceId,
+        display: Option<String>,
+        follow: bool,
+    },
     /// Send the focused window's active tab to a workspace through the app's
     /// own "Move Tab to New Window"; a single-tab window moves whole.
     MoveTab {
@@ -377,6 +391,12 @@ impl WorkerAction {
             Self::SwitchTarget {
                 workspace,
                 target: None,
+                display: Some(display),
+                ..
+            } => format!("switch to workspace {workspace} on display {display} queued"),
+            Self::SwitchTarget {
+                workspace,
+                target: None,
                 ..
             } => format!("switch to workspace {workspace} queued"),
             Self::SwitcherBring { target, to, .. } => {
@@ -402,6 +422,19 @@ impl WorkerAction {
                 format!("move {}{follow} queued", step.as_str())
             }
             Self::MoveApp(_, workspace) => format!("move app to workspace {workspace} queued"),
+            Self::MoveWindow {
+                window,
+                workspace,
+                display,
+                follow,
+            } => {
+                let display = display
+                    .as_ref()
+                    .map(|display| format!(" on display {display}"))
+                    .unwrap_or_default();
+                let follow = if *follow { " and follow" } else { "" };
+                format!("move window {window} to workspace {workspace}{display}{follow} queued")
+            }
             Self::MoveTab {
                 target,
                 follow: false,

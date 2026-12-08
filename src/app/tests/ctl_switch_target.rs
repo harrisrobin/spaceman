@@ -26,6 +26,7 @@ fn ctl(workspace: WorkspaceId, target: Option<SwitchWindowTarget>) -> WorkerActi
     WorkerAction::SwitchTarget {
         workspace,
         target,
+        display: None,
         from_control: true,
     }
 }
@@ -92,6 +93,7 @@ fn switch_target_number_means_the_focused_display_and_the_switcher_stays_exact()
         WorkerAction::SwitchTarget {
             workspace: ws(2),
             target: None,
+            display: None,
             from_control: false,
         },
     );

@@ -123,6 +123,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 window,
                 target,
                 false,
+                true,
                 None,
                 outputs.clone(),
                 cancelled,
@@ -242,6 +243,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             window,
             target,
             true,
+            true,
             drop,
             outputs,
             cancelled,
@@ -271,6 +273,51 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         )
     }
 
+    /// `ctl move-window`: moves the window with `window_id`, focused or not, shown or parked,
+    /// to `workspace` without switching any display. A number names the workspace on the
+    /// window's own display, or on `display`. Unless `follow`, focus and the pointer stay where
+    /// they are: only a focused window leaving the screen hands focus on, as any move does.
+    /// With `follow`, focus and the pointer follow it onto a workspace on screen.
+    pub(in crate::app) fn move_window_by_id(
+        &mut self,
+        window_id: u32,
+        workspace: WorkspaceId,
+        display: Option<&str>,
+        follow: bool,
+        outputs: macos::DisplayOutputs,
+        cancelled: &AtomicBool,
+    ) -> Result<CycleStatus, WorkerError> {
+        let window = match self.managed_window(window_id) {
+            Some(window) => window,
+            None => {
+                self.cycle(outputs.clone(), cancelled)?;
+                self.managed_window(window_id)
+                    .ok_or_else(|| format!("No workspace has window {window_id}"))?
+            }
+        };
+        let target = match display {
+            Some(display) => self.workspace_on_display(workspace, display, &outputs)?,
+            None => self.workspace_on_window_display(&window, workspace, &outputs),
+        };
+        let origin = if follow {
+            CommandOrigin::Explicit
+        } else {
+            CommandOrigin::Passive
+        };
+        match self.move_window_outcome(
+            window, target, true, follow, None, outputs, cancelled, origin,
+        )? {
+            MoveWindowOutcome::Moved(status) | MoveWindowOutcome::Retired(status) => Ok(status),
+        }
+    }
+
+    /// The tiled or floating window with this window id, on any workspace.
+    fn managed_window(&self, window_id: u32) -> Option<crate::PhysicalWindowId> {
+        WorkspaceId::all_slots()
+            .flat_map(|workspace| self.workspaces.windows(workspace))
+            .find(|window| window.window_id == window_id)
+    }
+
     fn move_window_with_focus(
         &mut self,
         window: crate::PhysicalWindowId,
@@ -284,6 +331,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             window,
             target,
             handoff_focus,
+            true,
             None,
             outputs,
             cancelled,
@@ -293,12 +341,15 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         }
     }
 
+    /// `focus_follows`: whether keyboard focus follows `window` onto a target workspace on
+    /// screen. A window that already had focus keeps it either way.
     #[allow(clippy::too_many_arguments)]
     fn move_window_outcome(
         &mut self,
         window: crate::PhysicalWindowId,
         target: WorkspaceId,
         handoff_focus: bool,
+        focus_follows: bool,
         drop: Option<super::super::commands::CrossDisplayDrop>,
         outputs: macos::DisplayOutputs,
         cancelled: &AtomicBool,
@@ -484,7 +535,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             {
                 failed += 1;
             }
-            if !self.backend.confirms_set_aside(&window) {
+            if (focus_follows || was_direct_focus) && !self.backend.confirms_set_aside(&window) {
                 if self.request_focus(&window, [reported]) {
                     if !is_floating && self.workspaces.deck(target).is_monocle() {
                         self.workspaces.remember_focus(target, &window);

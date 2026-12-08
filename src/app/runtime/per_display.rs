@@ -227,6 +227,53 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             .unwrap_or(focused)
     }
 
+    /// `ctl switch-target --display` and `ctl move-window --display`: `workspace` on the
+    /// display with this id (as `ctl debug` reports it). With per-display workspaces a number
+    /// names that display's own workspace, even an empty one; any other workspace must already
+    /// live there.
+    pub(in crate::app) fn workspace_on_display(
+        &self,
+        workspace: WorkspaceId,
+        display_id: &str,
+        outputs: &macos::DisplayOutputs,
+    ) -> Result<WorkspaceId, WorkerError> {
+        let display = outputs
+            .displays()
+            .iter()
+            .find(|display| display.id == display_id)
+            .ok_or_else(|| format!("Display {display_id} is not connected"))?;
+        let scoped = self.workspace_for_display(workspace, &display.id, outputs);
+        if outputs.resolve(self.workspaces.assignment(scoped)).id != display.id {
+            return Err(format!("Workspace {workspace} is not on display {display_id}").into());
+        }
+        Ok(scoped)
+    }
+
+    /// `ctl move-window N`: with per-display workspaces, N names the workspace on the display
+    /// `window` is on: where a float on screen sits, or else its workspace's display.
+    pub(in crate::app) fn workspace_on_window_display(
+        &mut self,
+        window: &crate::PhysicalWindowId,
+        workspace: WorkspaceId,
+        outputs: &macos::DisplayOutputs,
+    ) -> WorkspaceId {
+        if !self.config.per_display_workspaces() || workspace.pool() != Some(0) {
+            return workspace;
+        }
+        let Some(owner) = self.workspaces.workspace_of_any(window) else {
+            return workspace;
+        };
+        if self.workspaces.floating_workspace_of(window).is_some()
+            && self.is_visible(owner, outputs)
+            && let Some(out) = self.window_display_output(window, outputs)
+            && let Some(display) = outputs.displays().iter().find(|d| d.frame == out)
+        {
+            return self.workspace_for_display(workspace, &display.id, outputs);
+        }
+        let display_id = &outputs.resolve(self.workspaces.assignment(owner)).id;
+        self.workspace_for_display(workspace, display_id, outputs)
+    }
+
     pub(in crate::app) fn resolve_move_workspace(
         &mut self,
         workspace: WorkspaceId,

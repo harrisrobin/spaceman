@@ -2,6 +2,7 @@ mod arrange;
 mod benchmarks;
 mod cross_display;
 mod cross_display_drag;
+mod ctl_move_window;
 mod ctl_switch_target;
 mod departure_modal_guards;
 mod dispatch;

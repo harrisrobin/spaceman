@@ -41,7 +41,8 @@ impl CommandOrigin {
             | WorkerAction::MoveFocusedFollow(_)
             | WorkerAction::StepWorkspace(_)
             | WorkerAction::MoveFocusedStep { .. }
-            | WorkerAction::MoveTab { .. } => Self::Explicit,
+            | WorkerAction::MoveTab { .. }
+            | WorkerAction::MoveWindow { follow: true, .. } => Self::Explicit,
             _ => Self::Passive,
         }
     }
